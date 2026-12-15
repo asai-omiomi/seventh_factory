@@ -22,6 +22,55 @@
 
     <hr class="my-4">
 
+    <div>
+        <h4>事業所休日の設定</h4>
+        <p>年末年始など、平日でも事業所が休みになる日を登録します。<br>
+            登録した日は、勤務データが「全員休み」で作成されます（自動作成・手動作成とも）。</p>
+
+        <form action="{% url 'sysad_holiday_add' %}" method="post" class="mb-3">
+            {% csrf_token %}
+            {{ holiday_form.start_date }} ～ {{ holiday_form.end_date }}
+            {{ holiday_form.name }}
+            <button class="btn-sm" type="submit">
+                登録
+            </button>
+            <p class="mt-1">※1日だけの場合は、開始日と終了日に同じ日付を指定してください。</p>
+        </form>
+
+        {% if office_holidays %}
+        <table class="table table-bordered table-sm" style="max-width: 500px;">
+            <thead>
+                <tr class="table-light">
+                    <th>日付</th>
+                    <th>名称</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for holiday in office_holidays %}
+                <tr>
+                    <td>{{ holiday.date|date:"Y/m/d (D)" }}</td>
+                    <td>{{ holiday.name }}</td>
+                    <td class="text-center">
+                        <form action="{% url 'sysad_holiday_delete' %}" method="post">
+                            {% csrf_token %}
+                            <button class="btn-sm" type="submit" name="holiday_id" value="{{ holiday.id }}"
+                                onclick="return confirm('{{ holiday.date|date:"Y/m/d" }} を事業所休日から削除しますか？');">
+                                削除
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>登録済みの事業所休日（本日以降）はありません。</p>
+        {% endif %}
+    </div>
+
+    <hr class="my-4">
+
     <form action="{% url 'sysad_update_auto_mode' %}" method="post">
         {% csrf_token %}
         <div>
@@ -34,6 +83,24 @@
             ※0～10で設定できます。（0日の場合は自動作成されません。）
         </div>    
     </form>    
+
+    <hr class="my-4">
+
+    <form action="{% url 'sysad_create_record' %}" method="post">
+        {% csrf_token %}
+        <div>
+            <h4>勤務データの作成</h4>
+            {{ create_record_form.start_date }} ～ {{ create_record_form.end_date }} の勤務データを作成する
+            <button class="btn-sm" type="submit" name="create_record" value="0">
+                実行
+            </button>
+
+            <p class="mt-1">
+                ※利用者・スタッフの曜日別の登録データを元に作成します。祝日・事業所休日は全員休みで作成します。<br>
+                ※すでにデータがある人の分は変更されません。1日だけの場合は、開始日と終了日に同じ日付を指定してください。
+            </p>
+        </div>
+    </form>
 
     <hr class="my-4">
 

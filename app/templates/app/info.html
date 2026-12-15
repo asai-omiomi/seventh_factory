@@ -87,6 +87,12 @@
         </a>
     </div>
 
+    {% if office_holiday %}
+    <div class="alert alert-danger py-2 mt-2 mb-0" role="alert">
+        事業所休日{% if office_holiday.name %}（{{ office_holiday.name }}）{% endif %}
+    </div>
+    {% endif %}
+
     <div class="table-responsive-md mt-2">
         <table class="table table-bordered">
             <tbody>

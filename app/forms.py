@@ -1,6 +1,6 @@
 # forms.py
 from django import forms
-from .models import StaffModel, StaffRecordModel, CustomerModel, CustomerRecordModel, StaffPatternModel, CustomerPatternModel, TransportPatternModel,StaffSessionPatternModel, CustomerSessionPatternModel, TransportRecordModel,PlaceRemarksModel,StaffSessionRecordModel, CustomerSessionRecordModel, SysAdModel, DayModel, TransportTypeEnum
+from .models import StaffModel, StaffRecordModel, CustomerModel, CustomerRecordModel, StaffPatternModel, CustomerPatternModel, TransportPatternModel,StaffSessionPatternModel, CustomerSessionPatternModel, TransportRecordModel,PlaceRemarksModel,StaffSessionRecordModel, CustomerSessionRecordModel, SysAdModel, DayModel, OfficeHolidayModel, TransportTypeEnum
 import datetime
    
 class MemberForm(forms.ModelForm):
@@ -264,4 +264,62 @@ class DayForm(forms.ModelForm):
         }),
         required=False
     )
-    
+
+class OfficeHolidayForm(forms.Form):
+    start_date = forms.DateField(
+        label='開始日',
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+    )
+
+    end_date = forms.DateField(
+        label='終了日',
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+    )
+
+    name = forms.CharField(
+        label='名称',
+        max_length=20,
+        required=False,
+        widget=forms.TextInput(attrs={'placeholder': '例：年末年始'}),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+
+        if start_date and end_date:
+            if end_date < start_date:
+                raise forms.ValidationError('終了日は開始日以降の日付を指定してください。')
+            if (end_date - start_date).days > 60:
+                raise forms.ValidationError('一度に登録できるのは61日までです。')
+
+        return cleaned_data
+
+class CreateRecordForm(forms.Form):
+    start_date = forms.DateField(
+        label='開始日',
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+    )
+
+    end_date = forms.DateField(
+        label='終了日',
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+
+        if start_date and end_date:
+            if end_date < start_date:
+                raise forms.ValidationError('終了日は開始日以降の日付を指定してください。')
+            if (end_date - start_date).days > 30:
+                raise forms.ValidationError('一度に作成できるのは31日までです。')
+
+        return cleaned_data

@@ -1,5 +1,5 @@
 from django.db import transaction
-from app.models import StaffModel, CustomerModel, StaffRecordModel, CustomerRecordModel, TransportRecordModel, StaffPatternModel, CustomerPatternModel, StaffSessionPatternModel, CustomerSessionPatternModel, StaffSessionRecordModel, CustomerSessionRecordModel, TransportPatternModel, StaffWorkStatusEnum, CustomerWorkStatusEnum, TransportTypeEnum
+from app.models import StaffModel, CustomerModel, StaffRecordModel, CustomerRecordModel, TransportRecordModel, StaffPatternModel, CustomerPatternModel, StaffSessionPatternModel, CustomerSessionPatternModel, StaffSessionRecordModel, CustomerSessionRecordModel, TransportPatternModel, OfficeHolidayModel, StaffWorkStatusEnum, CustomerWorkStatusEnum, TransportTypeEnum
 import datetime
 from django.utils import timezone
 import jpholiday
@@ -206,9 +206,15 @@ def _create_records_from_pattern_common(
             with_transport=with_transport,
         )
 
+def is_office_holiday(work_date):
+    """事業所休日（システム管理で登録した日）かどうか"""
+    if isinstance(work_date, str):
+        work_date = datetime.datetime.strptime(work_date, "%Y-%m-%d").date()
+    return OfficeHolidayModel.objects.filter(date=work_date).exists()
+
 def create_records(user_name, work_date):
 
-    is_holiday = jpholiday.is_holiday(work_date)
+    is_holiday = jpholiday.is_holiday(work_date) or is_office_holiday(work_date)
 
     if is_holiday:
         create_records_off_day(user_name, work_date)

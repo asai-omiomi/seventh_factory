@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect,get_object_or_404
 from django.views.generic.base import TemplateView
-from .models import CustomerModel,CustomerRecordModel,StaffModel,StaffPatternModel, CustomerPatternModel, StaffRecordModel, StaffSessionRecordModel,CustomerSessionRecordModel,CustomerSessionPatternModel,TransportPatternModel,StaffSessionPatternModel,TransportRecordModel,WeekdayEnum, PlaceModel, PlaceRemarksModel, SysAdModel, DayModel, TransportMeansEnum,TransportTypeEnum,StaffWorkStatusEnum, CustomerWorkStatusEnum, CurrentStatusEnum, WORK_SESSION_COUNT
-from .forms import CustomerPatternForm,PlaceRemarksForm,StaffForm,StaffRecordForm,CustomerForm,CustomerSessionPatternForm,CustomerSessionRecordForm,StaffSessionRecordForm,TransportPatternForm,TransportRecordForm,StaffSessionPatternForm,CustomerRecordForm,StaffPatternForm,CalendarForm,OutputForm, SysAdForm, DayForm
+from .models import CustomerModel,CustomerRecordModel,StaffModel,StaffPatternModel, CustomerPatternModel, StaffRecordModel, StaffSessionRecordModel,CustomerSessionRecordModel,CustomerSessionPatternModel,TransportPatternModel,StaffSessionPatternModel,TransportRecordModel,WeekdayEnum, PlaceModel, PlaceRemarksModel, SysAdModel, DayModel, OfficeHolidayModel, TransportMeansEnum,TransportTypeEnum,StaffWorkStatusEnum, CustomerWorkStatusEnum, CurrentStatusEnum, WORK_SESSION_COUNT
+from .forms import CustomerPatternForm,PlaceRemarksForm,StaffForm,StaffRecordForm,CustomerForm,CustomerSessionPatternForm,CustomerSessionRecordForm,StaffSessionRecordForm,TransportPatternForm,TransportRecordForm,StaffSessionPatternForm,CustomerRecordForm,StaffPatternForm,CalendarForm,OutputForm, SysAdForm, DayForm, OfficeHolidayForm, CreateRecordForm
 import datetime
 from dateutil.relativedelta import relativedelta
 from django.http import HttpResponse
@@ -12,7 +12,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.db import transaction
 from django.utils import timezone
 from django.contrib import messages
-from app.services.create_records_common import create_records_by_pattern, create_records_off_day, save_change_history, create_records
+from app.services.create_records_common import create_records_by_pattern, create_records_off_day, save_change_history, create_records, is_office_holiday
 from datetime import date
 from django.db.models import Q
 
@@ -39,6 +39,9 @@ def info(request, work_date=None):
     # 送迎情報
     transport_table_rows = _build_transport_table_rows(work_date)
 
+    # 事業所休日
+    office_holiday = OfficeHolidayModel.objects.filter(date=work_date).first()
+
     return render(request,'app/info.html',{
         'work_date':work_date,
         'calendar_form':calendar_form,
@@ -46,6 +49,7 @@ def info(request, work_date=None):
         'info': info,
         'office_customer_number':office_customer_number,
         'transport_table_rows': transport_table_rows, 
+        'office_holiday': office_holiday,
         'current_status_staff_choices': staff_current_status_choices(),
         'current_status_customer_choices': customer_current_status_choices(),
         })
@@ -718,7 +722,11 @@ def notice_save(request, work_date):
 
 def create_records_view(request, work_date):
     work_date = date.fromisoformat(work_date)
-    create_records_by_pattern(request.user.last_name, work_date)
+    if is_office_holiday(work_date):
+        # 事業所休日は全員休みで作成する
+        create_records_off_day(request.user.last_name, work_date)
+    else:
+        create_records_by_pattern(request.user.last_name, work_date)
     return redirect('info', work_date)  
 
 def create_records_off_day_view(request, work_date):
@@ -1799,10 +1807,128 @@ def sysad(request):
     sysad, _ = SysAdModel.objects.get_or_create(pk=1)
     sysad_form = SysAdForm(instance=sysad)
 
+    today = timezone.localdate()
+    holiday_form = OfficeHolidayForm(initial={'start_date': today, 'end_date': today})
+    office_holidays = OfficeHolidayModel.objects.filter(date__gte=today)
+    create_record_form = CreateRecordForm(initial={'start_date': today, 'end_date': today})
+
     return render(request,'app/sysad.html', {
             'calendar_form':calendar_form,
             'sysad_form':sysad_form,
+            'holiday_form':holiday_form,
+            'office_holidays':office_holidays,
+            'create_record_form':create_record_form,
         })
+
+def sysad_create_record(request):
+    if request.method != 'POST':
+        return redirect('sysad')
+
+    form = CreateRecordForm(request.POST)
+    if not form.is_valid():
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        if form.errors and not form.non_field_errors():
+            messages.error(request, '日付を正しく入力してください。')
+        return redirect('sysad')
+
+    start_date = form.cleaned_data['start_date']
+    end_date = form.cleaned_data['end_date']
+
+    created_dates = []
+    skipped_dates = []
+
+    target_date = start_date
+    while target_date <= end_date:
+        has_records = (
+            StaffRecordModel.objects.filter(work_date=target_date).exists()
+            or CustomerRecordModel.objects.filter(work_date=target_date).exists()
+        )
+
+        # 祝日・事業所休日は全員休み、それ以外は曜日パターンで作成
+        # （既にデータがある人はスキップされる）
+        create_records(request.user.last_name, target_date)
+
+        if has_records:
+            skipped_dates.append(target_date)
+        else:
+            created_dates.append(target_date)
+
+        target_date += datetime.timedelta(days=1)
+
+    messages.success(request, f"{start_date}～{end_date} の勤務データを作成しました。")
+
+    if skipped_dates:
+        date_text = '、'.join(d.strftime('%m/%d') for d in skipped_dates)
+        messages.info(
+            request,
+            f"{date_text} はすでに勤務データがあったため、データのない人の分だけ作成しました。"
+        )
+
+    return redirect('sysad')
+
+def sysad_holiday_add(request):
+    if request.method != 'POST':
+        return redirect('sysad')
+
+    form = OfficeHolidayForm(request.POST)
+    if not form.is_valid():
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        if form.errors and not form.non_field_errors():
+            messages.error(request, '日付を正しく入力してください。')
+        return redirect('sysad')
+
+    start_date = form.cleaned_data['start_date']
+    end_date = form.cleaned_data['end_date']
+    name = form.cleaned_data['name']
+
+    added = []
+    dates_with_records = []
+
+    with transaction.atomic():
+        target_date = start_date
+        while target_date <= end_date:
+            _, created = OfficeHolidayModel.objects.update_or_create(
+                date=target_date,
+                defaults={'name': name},
+            )
+            if created:
+                added.append(target_date)
+
+            has_records = (
+                StaffRecordModel.objects.filter(work_date=target_date).exists()
+                or CustomerRecordModel.objects.filter(work_date=target_date).exists()
+            )
+            if has_records:
+                dates_with_records.append(target_date)
+
+            target_date += datetime.timedelta(days=1)
+
+    messages.success(
+        request,
+        f"{start_date}～{end_date} を事業所休日に登録しました（新規{len(added)}日）。"
+    )
+
+    if dates_with_records:
+        date_text = '、'.join(d.strftime('%m/%d') for d in dates_with_records)
+        messages.warning(
+            request,
+            f"{date_text} はすでに勤務データが作成されています。"
+            "下の「勤務データの削除」で削除してから、ホーム画面で作り直してください。"
+        )
+
+    return redirect('sysad')
+
+def sysad_holiday_delete(request):
+    if request.method == 'POST':
+        holiday_id = request.POST.get('holiday_id')
+        holiday = OfficeHolidayModel.objects.filter(pk=holiday_id).first()
+        if holiday:
+            holiday.delete()
+            messages.success(request, f"{holiday.date} を事業所休日から削除しました。")
+
+    return redirect('sysad')
 
 def sysad_update_auto_mode(request):
     sysad, _ = SysAdModel.objects.get_or_create(pk=1)

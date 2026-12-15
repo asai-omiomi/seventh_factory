@@ -43,7 +43,10 @@ urlpatterns = [
 
     path('sysad/', views.sysad, name='sysad'), 
     path('sysad/update_auto_mode/', views.sysad_update_auto_mode, name='sysad_update_auto_mode'),  
+    path('sysad/create_record/', views.sysad_create_record, name='sysad_create_record'),
     path('sysad/delete_record/', views.sysad_delete_record, name='sysad_delete_record'),
+    path('sysad/holiday/add/', views.sysad_holiday_add, name='sysad_holiday_add'),
+    path('sysad/holiday/delete/', views.sysad_holiday_delete, name='sysad_holiday_delete'),
 
     path('password_change/', views.password_change, name='password_change'),  
     path('password_change/done/', auth_views.PasswordChangeDoneView.as_view(template_name='app/password_change_done.html'), name='password_change_done'),  

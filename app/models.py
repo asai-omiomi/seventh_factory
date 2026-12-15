@@ -460,3 +460,19 @@ class DayModel(models.Model):
 
     def __str__(self):
         return f'{self.work_date}'
+
+class OfficeHolidayModel(models.Model):
+    """事業所独自の休日（年末年始など）"""
+    date = models.DateField(unique=True)
+
+    name = models.CharField(
+        max_length=20,
+        blank=True,
+        default='',
+    )
+
+    class Meta:
+        ordering = ['date']
+
+    def __str__(self):
+        return f'{self.date} {self.name}'.strip()
